@@ -1,0 +1,13 @@
+{
+  "policies": {
+    "DNSOverHTTPS": { "Enabled": false, "Locked": true },
+    "Homepage": { "URL": "file:///usr/local/share/lab/index.html", "StartPage": "homepage", "Locked": false },
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "MoreFromMozilla": false, "SkipOnboarding": true }
+  }
+}

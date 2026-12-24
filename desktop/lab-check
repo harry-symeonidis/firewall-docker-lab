@@ -1,0 +1,84 @@
+#!/bin/sh
+# Checks, from the desktop, each feature the FortiGate was given at day 0.
+set -u
+# shellcheck disable=SC1091
+. /etc/lab.conf
+fgt=$FGT_LAN_IP
+site=$TESTSITE_IP
+passed=0
+failed=0
+
+route() {
+    ip route show default | grep -q "via $fgt "
+}
+
+internet() {
+    curl -fsS -o /dev/null -m 15 https://deb.debian.org/
+}
+
+dns_filter() {
+    answer=$(dig +short +time=3 +tries=2 ad.doubleclick.net @"$fgt" | tail -n 1)
+    detail="ad.doubleclick.net -> ${answer:-no answer} (the FortiGate's block portal)"
+    [ "$answer" = 208.91.112.55 ]
+}
+
+web_filter() {
+    curl -s -m 10 http://example.com/ | grep -qi "blocked"
+}
+
+app_control() {
+    ! curl -s -o /dev/null -m 10 https://www.facebook.com/ \
+        && ! curl -s -o /dev/null -m 10 https://facebook.com/ \
+        && ! curl -s -o /dev/null -m 10 --http3-only https://www.facebook.com/
+}
+
+# The FortiGate cuts off the first download of an infected file, and answers later ones with its
+# block page
+antivirus() {
+    curl -s -o /dev/null -m 10 "http://$site/eicar.com"
+    body=$(curl -s -m 10 "http://$site/eicar.com")
+    case "$body" in
+        *EICAR-STANDARD*) return 1 ;;
+        *[Vv]irus*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+ips() {
+    curl -fs -o /dev/null -m 10 "http://$site/" \
+        && ! curl -s -o /dev/null -m 10 -A '() { :; }; /bin/cat /etc/passwd' "http://$site/"
+}
+
+shaping() {
+    speed=$(curl -s -o /dev/null -m 60 -w '%{speed_download}' "http://$site/20MB.bin")
+    speed=${speed%.*}
+    mbps=$((${speed:-0} * 8 / 1000000))
+    detail="a download from http://$site/ ran at $mbps Mbps (limit 25)"
+    # Room for bursts above the limit
+    [ "${speed:-0}" -gt 0 ] && [ "$mbps" -le 30 ]
+}
+
+# check <name> <function> <detail>; the function may replace the detail with what it found
+check() {
+    detail=$3
+    if $2; then
+        printf 'PASS  %-20s %s\n' "$1" "$detail"
+        passed=$((passed + 1))
+    else
+        printf 'FAIL  %-20s %s\n' "$1" "$detail"
+        failed=$((failed + 1))
+    fi
+}
+
+check "Route" route "default route through the FortiGate ($fgt)"
+check "Internet" internet "https://deb.debian.org/ loads through the FortiGate"
+check "DNS filter" dns_filter "ad.doubleclick.net resolves to the FortiGate's block portal"
+check "Web filter" web_filter "http://example.com/ shows the FortiGate's block page"
+check "Application control" app_control "https://www.facebook.com/ and https://facebook.com/ are cut off (Social.Media), over HTTP/3 too"
+check "Antivirus" antivirus "the EICAR test file from http://$site/ is replaced by a block page"
+check "IPS" ips "a Shellshock attempt on http://$site/ is cut off; a normal request is not"
+check "Traffic shaping" shaping "a download from http://$site/ is held to 25 Mbps"
+
+echo
+echo "$passed passed, $failed failed"
+[ "$failed" -eq 0 ]

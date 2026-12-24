@@ -1,0 +1,5 @@
+# Scripts run inside Linux containers and WSL, so LF everywhere except the Windows scripts
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary

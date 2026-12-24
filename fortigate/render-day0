@@ -1,0 +1,77 @@
+#!/bin/bash
+# Prints the FortiGate's day-0 configuration: day0.conf with its @@...@@ placeholders filled in.
+#
+#   FGT_WAN_CIDR=172.31.254.2/29 FGT_LAN_CIDR=10.99.0.1/24 WAN_GATEWAY=172.31.254.1 render-day0
+#
+# The admin password comes from FGT_ADMIN_PASSWORD, or else the Compose secret.
+set -euo pipefail
+
+template=${1:-/usr/local/share/fortigate/day0.conf}
+
+: "${FGT_WAN_CIDR:?}" "${FGT_LAN_CIDR:?}" "${WAN_GATEWAY:?}"
+if [ -z "${FGT_ADMIN_PASSWORD:-}" ]; then
+    FGT_ADMIN_PASSWORD=$(cat /run/secrets/fgt_admin_password)
+fi
+# Anything else could break out of the quotes in the FortiOS CLI
+if ! [[ $FGT_ADMIN_PASSWORD =~ ^[A-Za-z0-9._@%+=:,-]{8,}$ ]]; then
+    echo "FGT_ADMIN_PASSWORD: use 8 or more letters, digits and . _ @ % + = : , - only" >&2
+    exit 1
+fi
+
+# Dotted netmask of a prefix length
+netmask() {
+    local bits=$1 octets=() _
+    for _ in 1 2 3 4; do
+        if [ "$bits" -ge 8 ]; then
+            octets+=(255)
+            bits=$((bits - 8))
+        else
+            octets+=($((256 - (1 << (8 - bits)))))
+            bits=0
+        fi
+    done
+    (IFS=.; echo "${octets[*]}")
+}
+
+# Network address of an address and a netmask
+network() {
+    local IFS=.
+    local -a a b
+    read -r -a a <<< "$1"
+    read -r -a b <<< "$2"
+    echo "$((a[0] & b[0])).$((a[1] & b[1])).$((a[2] & b[2])).$((a[3] & b[3]))"
+}
+
+export FGT_ADMIN_PASSWORD WAN_GATEWAY
+export FGT_HOSTNAME=${FGT_HOSTNAME:-FGT-DOCKER-LAB}
+export FGT_DNS1=${FGT_DNS1:-1.1.1.1}
+export FGT_DNS2=${FGT_DNS2:-8.8.8.8}
+export FGT_WAN_IP=${FGT_WAN_CIDR%/*}
+export FGT_WAN_MASK; FGT_WAN_MASK=$(netmask "${FGT_WAN_CIDR#*/}")
+export FGT_LAN_IP=${FGT_LAN_CIDR%/*}
+export FGT_LAN_MASK; FGT_LAN_MASK=$(netmask "${FGT_LAN_CIDR#*/}")
+export LAN_NETWORK; LAN_NETWORK=$(network "$FGT_LAN_IP" "$FGT_LAN_MASK")
+
+# The only names day0.conf may use
+names="FGT_ADMIN_PASSWORD WAN_GATEWAY FGT_HOSTNAME FGT_DNS1 FGT_DNS2 FGT_WAN_IP FGT_WAN_MASK
+       FGT_LAN_IP FGT_LAN_MASK LAN_NETWORK"
+
+# Literal substitution, so no character in a value is special
+awk -v names="$names" 'BEGIN {
+    n = split(names, list, /[ \n]+/)
+    for (i = 1; i <= n; i++) known[list[i]] = 1
+}
+{
+    out = ""
+    line = $0
+    while (match(line, /@@[A-Z0-9_]+@@/)) {
+        name = substr(line, RSTART + 2, RLENGTH - 4)
+        if (!(name in known)) {
+            print "day0.conf: nothing to fill in @@" name "@@" > "/dev/stderr"
+            exit 1
+        }
+        out = out substr(line, 1, RSTART - 1) ENVIRON[name]
+        line = substr(line, RSTART + RLENGTH)
+    }
+    print out line
+}' "$template"

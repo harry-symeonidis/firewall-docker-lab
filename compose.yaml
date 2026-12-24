@@ -1,0 +1,102 @@
+# firewall-docker-lab: a FortiGate-VM, a Linux desktop behind it, and a test site on its WAN side.
+# The diagram is in README.md.
+#
+# Start it with lab.sh, lab.ps1 or lab.cmd rather than directly: they create .env and check the
+# requirements first, and they build the images. Settings are in .env (see .env.example).
+name: firewall-docker-lab
+
+services:
+  fortigate:
+    build: ./fortigate
+    init: true
+    hostname: fortigate
+    devices:
+      - /dev/kvm
+      - /dev/net/tun
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+    environment:
+      FGT_WAN_IP: ${FGT_WAN_IP:-172.31.254.2}
+      FGT_LAN_IP: ${FGT_LAN_IP:-10.99.0.1}
+      LAN_PROBE_IP: ${LAN_PROBE_IP:-10.99.0.2}
+      WAN_GATEWAY: ${WAN_GATEWAY:-172.31.254.1}
+      FGT_HOSTNAME: ${FGT_HOSTNAME:-FGT-DOCKER-LAB}
+      FGT_DNS1: ${FGT_DNS1:-1.1.1.1}
+      FGT_DNS2: ${FGT_DNS2:-8.8.8.8}
+    secrets: [fgt_admin_password]
+    volumes:
+      - ${FGT_IMAGE_DIR:-./images}:/images:ro
+      - fortigate-disk:/var/lib/fortigate
+    networks:
+      # The container hands both addresses to the FortiGate: port1 and port2
+      wan:
+        ipv4_address: ${FGT_WAN_IP:-172.31.254.2}
+      lan:
+        ipv4_address: ${FGT_LAN_IP:-10.99.0.1}
+    ports:
+      - "127.0.0.1:${FGT_GUI_PORT:-8080}:80"
+      - "127.0.0.1:${FGT_SSH_PORT:-2222}:22"
+    stop_grace_period: 90s
+
+  desktop:
+    build: ./desktop
+    init: true
+    hostname: desktop
+    # To point its default route at the FortiGate
+    cap_add: [NET_ADMIN]
+    shm_size: 512m
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+    environment:
+      FGT_LAN_IP: ${FGT_LAN_IP:-10.99.0.1}
+      TESTSITE_IP: ${TESTSITE_IP:-172.31.254.3}
+      DESKTOP_RESOLUTION: ${DESKTOP_RESOLUTION:-1600x900}
+    secrets: [desktop_password]
+    networks:
+      lan:
+        ipv4_address: ${DESKTOP_IP:-10.99.0.10}
+    ports:
+      - "127.0.0.1:${DESKTOP_PORT:-6080}:6080"
+    depends_on: [fortigate]
+
+  testsite:
+    build: ./testsite
+    init: true
+    hostname: testsite
+    networks:
+      wan:
+        ipv4_address: ${TESTSITE_IP:-172.31.254.3}
+
+networks:
+  # The FortiGate's Internet: Docker NATs it out through the computer's own connection. Docker 28
+  # and later drop packets for this network's addresses unless they arrive on its own bridge;
+  # "nat-unprotected" lets in the desktop's traffic, which the FortiGate routes here from the LAN.
+  wan:
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    ipam:
+      config:
+        - subnet: ${WAN_SUBNET:-172.31.254.0/29}
+          gateway: ${WAN_GATEWAY:-172.31.254.1}
+  # The FortiGate's LAN. Docker does no NAT here, so the FortiGate is the only way out. Its own
+  # gateway address stays off .1, which is the FortiGate's.
+  lan:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: ${LAN_SUBNET:-10.99.0.0/24}
+          gateway: ${LAN_BRIDGE_IP:-10.99.0.254}
+          aux_addresses:
+            probe: ${LAN_PROBE_IP:-10.99.0.2}
+
+volumes:
+  # The FortiGate's disks: its configuration and licence clock survive "down", not "clean"
+  fortigate-disk:
+
+secrets:
+  fgt_admin_password:
+    environment: FGT_ADMIN_PASSWORD
+  desktop_password:
+    environment: DESKTOP_PASSWORD

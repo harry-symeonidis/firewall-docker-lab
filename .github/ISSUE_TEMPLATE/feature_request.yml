@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a firewall, feature, option or doc
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to try?
+      description: The firewall or feature you want to try in the lab, or the gap in the docs.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested approach
+      description: Optional. How it could be set up, and how lab-check could tell that it works.
+  - type: checkboxes
+    id: image
+    attributes:
+      label: Images and licences
+      options:
+        - label: It works with software that anyone can download, on a free, trial or evaluation licence.

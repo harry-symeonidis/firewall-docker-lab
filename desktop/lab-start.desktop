@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Lab start page
+Exec=firefox-esr file:///usr/local/share/lab/index.html
+Terminal=false

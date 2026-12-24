@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  branch-name:
+    name: Branch name
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the branch follows the naming convention
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          pattern='^(feature|bugfix|hotfix|issue|docs|chore|release|dependabot)/[A-Za-z0-9._/-]+$'
+          if [[ ! "$HEAD_REF" =~ $pattern ]]; then
+            echo "::error::Branch '$HEAD_REF' must start with feature/, bugfix/, hotfix/, issue/, docs/, chore/ or release/ (see CONTRIBUTING.md)"
+            exit 1
+          fi
+          echo "Branch '$HEAD_REF' is fine"
+
+  linux:
+    name: Scripts and images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: >
+          shellcheck lab.sh fortigate/entrypoint.sh fortigate/render-day0 fortigate/console
+          desktop/entrypoint.sh desktop/lab-check testsite/start.sh
+
+      - name: Fill in the FortiGate's first configuration
+        run: |
+          FGT_ADMIN_PASSWORD=Example-pass1 FGT_WAN_CIDR=172.31.254.2/29 FGT_LAN_CIDR=10.99.0.1/24 \
+            WAN_GATEWAY=172.31.254.1 fortigate/render-day0 fortigate/day0.conf > day0.out
+          if grep -n '@@' day0.out; then
+            echo "::error::Placeholders were left in the configuration"
+            exit 1
+          fi
+          grep -q 'set ip 172.31.254.2 255.255.255.248' day0.out
+          grep -q 'set subnet 10.99.0.0 255.255.255.0' day0.out
+          if FGT_ADMIN_PASSWORD='bad"password' FGT_WAN_CIDR=172.31.254.2/29 FGT_LAN_CIDR=10.99.0.1/24 \
+            WAN_GATEWAY=172.31.254.1 fortigate/render-day0 fortigate/day0.conf > /dev/null; then
+            echo "::error::A password with a quote in it was accepted"
+            exit 1
+          fi
+
+      - name: Validate the Compose file
+        run: cp .env.example .env && docker compose config --quiet
+
+      - name: Build the images
+        run: |
+          for service in fortigate desktop testsite; do
+            docker build --network host --tag "firewall-docker-lab-$service" "./$service"
+          done
+
+  windows:
+    name: Windows scripts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $issues = Invoke-ScriptAnalyzer -Path lab.ps1 -Severity Warning, Error
+          $issues | Format-Table -AutoSize
+          if ($issues) { exit 1 }
+
+  result:
+    name: CI result
+    # The check the main branch requires: every job passed. The branch name is checked on pull
+    # requests only, so that job may be skipped.
+    if: always()
+    needs: [branch-name, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the other jobs' results
+        env:
+          BRANCH_NAME: ${{ needs.branch-name.result }}
+          LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "Branch name: $BRANCH_NAME, scripts and images: $LINUX, Windows scripts: $WINDOWS"
+          [ "$BRANCH_NAME" = success ] || [ "$BRANCH_NAME" = skipped ]
+          [ "$LINUX" = success ]
+          [ "$WINDOWS" = success ]

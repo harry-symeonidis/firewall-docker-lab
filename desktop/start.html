@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Firewall Docker Lab</title>
+<style>
+  body { font-family: sans-serif; max-width: 920px; margin: 2em auto; padding: 0 1em; color: #222; }
+  h1 { font-size: 1.6em; margin-bottom: .2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+  th, td { text-align: left; padding: .5em .6em; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f3f3f3; }
+  code { background: #f3f3f3; padding: 0 .3em; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>Firewall Docker Lab</h1>
+<p class="muted">This desktop reaches the Internet only through the FortiGate at @@FGT_LAN_IP@@.</p>
+
+<p><b>FortiGate GUI:</b> <a href="http://@@FGT_LAN_IP@@/">http://@@FGT_LAN_IP@@</a>
+   &mdash; user <code>admin</code>, password <code>FGT_ADMIN_PASSWORD</code> in <code>.env</code>.
+   Logs are under <i>Log &amp; Report</i>.</p>
+
+<table>
+  <tr><th>Feature</th><th>Try</th><th>Expect</th></tr>
+  <tr><td>Web filter</td><td><a href="http://example.com/">http://example.com</a></td>
+      <td>The FortiGate's block page (static URL filter). Over HTTPS the connection is cut off.</td></tr>
+  <tr><td>DNS filter</td><td><code>dig ad.doubleclick.net</code> in a terminal</td>
+      <td>The FortiGate's block portal address instead of the real one.</td></tr>
+  <tr><td>Application control</td><td><a href="https://www.facebook.com/">https://www.facebook.com</a></td>
+      <td>Cut off: social media, P2P and proxies are blocked. QUIC (HTTP/3) is blocked too, so
+          browsers use TLS, where the FortiGate can see which site it is.</td></tr>
+  <tr><td>Antivirus</td><td><a href="http://@@TESTSITE_IP@@/eicar.com">EICAR test file</a></td>
+      <td>Cut off the first time. Load it again for the virus block page.</td></tr>
+  <tr><td>IPS</td><td><code>curl -A '() { :; }; /bin/cat /etc/passwd' http://@@TESTSITE_IP@@/</code></td>
+      <td>Cut off (Shellshock). A plain <code>curl http://@@TESTSITE_IP@@/</code> works.</td></tr>
+  <tr><td>Traffic shaping</td><td><a href="http://@@TESTSITE_IP@@/20MB.bin">20 MB download</a></td>
+      <td>No faster than 25 Mbps (about 3 MB/s).</td></tr>
+</table>
+
+<p>Run <code>lab-check</code> in a terminal to test all of them at once.</p>
+<p class="muted">@@TESTSITE_IP@@ is a test web server on the FortiGate's WAN side.</p>
+</body>
+</html>

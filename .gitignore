@@ -1,0 +1,6 @@
+# Passwords and local settings
+.env
+
+# FortiGate images are Fortinet's: each user downloads their own
+images/*
+!images/README.md
