@@ -55,6 +55,14 @@ of them from your browser.
 - **Docker 28 or later, with Compose v2.** That means one of:
   - Docker Engine on Linux, or inside WSL 2.
   - Docker Desktop on Windows 11, with the WSL 2 backend.
+- **Permission to use Docker.** With Docker Engine, on Linux or inside WSL, your user must be in
+  the `docker` group. Add it once:
+  ```sh
+  sudo usermod -aG docker $USER
+  ```
+  Then open a new WSL terminal or, on Linux, sign out and back in. Members of this group
+  effectively have root access. If you don't want that, use `sudo` with every command instead, for
+  example `sudo ./lab.sh up`. `lab.ps1` and `lab.cmd` need the group.
 - **KVM.** On Linux, `/dev/kvm` must exist. On Windows 11, WSL 2 provides KVM.
   macOS and Windows 10 are not supported.
 - **Resources:** 4 GB of free memory and 5 GB of free disk.
@@ -165,6 +173,8 @@ The FortiGate reads its configuration only on its first start, from
 
 ## Troubleshooting
 
+- **"Docker is not running", but it is.** On Linux or inside WSL, your user may not have permission
+  to use Docker. See [Requirements](#requirements).
 - **"Docker cannot use KVM".**
   - On Linux, enable virtualisation in the firmware settings and check that `/dev/kvm` exists.
   - On Windows 11, run `wsl --update`. If you set `nestedVirtualization=false` in `.wslconfig`,

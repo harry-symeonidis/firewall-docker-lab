@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- README: how to give your user permission to use Docker on Linux and in WSL, or use `sudo` instead.
+
 ## [1.0.0] - 2026-12-24
 
 First release.
