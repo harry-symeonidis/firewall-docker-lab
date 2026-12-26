@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.1] - 2026-12-26
+
+### Added
+
+- README: how to give your user permission to use Docker on Linux and in WSL, or use `sudo` instead.
+
 ## [1.0.0] - 2026-12-24
 
 First release.
@@ -19,4 +25,5 @@ First release.
 - **`lab.sh`, `lab.ps1` and `lab.cmd`**, which build, start, test and remove the lab on Linux, in
   WSL and on Windows 11.
 
+[1.0.1]: https://github.com/harry-symeonidis/firewall-docker-lab/releases/tag/v1.0.1
 [1.0.0]: https://github.com/harry-symeonidis/firewall-docker-lab/releases/tag/v1.0.0
